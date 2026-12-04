@@ -1,0 +1,216 @@
+================================================================================
+DIAGNOSIS: curl -fsSL https://herdr.dev/install.sh Fails Without VPN
+================================================================================
+
+Date: 2026-06-02
+Environment: Linux (Docker), ISP with transparent proxy / DPI filtering
+
+================================================================================
+EXECUTIVE SUMMARY
+================================================================================
+
+The ISP has deployed a transparent HTTP(S) proxy that intercepts traffic
+based on the domain name "herdr.dev", using the safebrowse.io service as
+their block/warning page provider. This is NOT a DNS problem — DNS
+resolution works correctly. The failure is caused by TCP/TLS-level
+interception: the ISP's proxy injects a plaintext HTTP 302 redirect into
+the TLS handshake, which curl/OpenSSL can't parse.
+
+================================================================================
+LAYER-BY-LAYER ANALYSIS
+================================================================================
+
+1. DNS RESOLUTION IS CLEAN
+--------------------------
+
+  $ dig +short herdr.dev A
+  172.64.80.1
+
+  $ dig +short @1.1.1.1 herdr.dev A
+  172.64.80.1
+
+  $ dig +short @8.8.8.8 herdr.dev A
+  172.64.80.1
+
+  DNS-over-HTTPS (cloudflare-dns.com) also returns: 172.64.80.1
+
+  The IP 172.64.80.1 is in Cloudflare's 172.64.0.0/16 range and is
+  a legitimate Cloudflare edge node. DNS is not the problem.
+
+2. PLAIN HTTP (port 80) REVEALS THE INTERCEPT
+---------------------------------------------
+
+  $ printf "GET /install.sh HTTP/1.1\r\nHost: herdr.dev\r\nConnection: close\r\n\r\n" \
+      | nc 172.64.80.1 80
+
+  HTTP/1.1 302 Found
+  Location: https://www.safebrowse.io/warn.html?url=http://herdr.dev/install.sh&token=...
+  Connection: close
+  Content-Length: 0
+
+  The ISP's transparent proxy reads the cleartext "Host: herdr.dev" header
+  and injects a redirect to their safebrowse.io warning page BEFORE the
+  request ever reaches Cloudflare's edge.
+
+3. DIFFERENT HOST HEADER → NO INTERCEPT (REAL CLOUDFLARE RESPONDS)
+------------------------------------------------------------------
+
+  $ printf "GET / HTTP/1.1\r\nHost: cloudflare.com\r\nConnection: close\r\n\r\n" \
+      | nc 172.64.80.1 80
+
+  HTTP/1.1 301 Moved Permanently
+  Server: cloudflare
+  CF-RAY: a057024a9ab6abe5-YYZ
+  Location: https://www.cloudflare.com/
+
+  Without "Host: herdr.dev", the traffic reaches the real Cloudflare edge
+  (confirmed by the CF-RAY header with YYZ = Toronto datacenter).
+
+4. NO HOST HEADER → REAL CLOUDFLARE (NO INTERCEPT)
+---------------------------------------------------
+
+  $ printf "GET /install.sh HTTP/1.0\r\n\r\n" | nc 172.64.80.1 80
+
+  HTTP/1.1 403 Forbidden
+  Server: cloudflare
+  CF-RAY: a0570384888ba1fe-YYZ
+  error code: 1003
+
+  Cloudflare's "Direct IP access not allowed" response — expected behavior
+  when no Host header is provided. This confirms the real Cloudflare server
+  IS reachable. The ISP only intercepts when it sees "herdr.dev".
+
+5. THE INTERCEPT IS DOMAIN-BASED, NOT IP-BASED
+----------------------------------------------
+
+  $ printf "GET /install.sh HTTP/1.1\r\nHost: herdr.dev\r\nConnection: close\r\n\r\n" \
+      | nc 104.21.0.1 80    ← COMPLETELY DIFFERENT Cloudflare IP
+
+  HTTP/1.1 302 Found
+  Location: https://www.safebrowse.io/warn.html?url=http://herdr.dev/install.sh&token=...
+
+  The ISP intercepts "Host: herdr.dev" sent to ANY IP address. This
+  confirms Deep Packet Inspection (DPI) on the HTTP Host header,
+  not IP-based filtering.
+
+6. HTTPS (port 443) FAILS: PROXY INJECTS PLAINTEXT INTO TLS HANDSHAKE
+---------------------------------------------------------------------
+
+  $ curl -v https://herdr.dev/install.sh
+
+  * Connected to herdr.dev (172.64.80.1) port 443 (#0)
+  * ALPN, offering h2
+  * ALPN, offering http/1.1
+  * TLSv1.3 (OUT), TLS handshake, Client hello (1):   ← curl sends ClientHello
+  * (ffff) (IN), , Unknown (-1): { [5 bytes data]      ← ISP sends plaintext
+  * error:0A00010B:SSL routines::wrong version number
+
+  Step-by-step:
+  a) curl sends a TLS 1.3 ClientHello to 172.64.80.1:443
+  b) The ClientHello contains the SNI (Server Name Indication) extension
+     with "herdr.dev" — this is sent IN CLEARTEXT in TLS 1.3
+  c) The ISP's DPI box reads the SNI field, sees "herdr.dev", and
+     intercepts the TCP connection
+  d) The ISP's proxy sends back a plaintext HTTP "302 Found" redirect
+     (5 bytes initially, then the full HTTP response)
+  e) curl/OpenSSL expects a TLS ServerHello but receives plaintext HTTP
+     bytes → "wrong version number" (error:0A00010B)
+
+  The ISP's proxy does NOT have a valid TLS certificate for herdr.dev,
+  so it cannot perform a proper TLS man-in-the-middle attack. Instead,
+  it blindly injects a plaintext HTTP response, breaking the connection
+  entirely.
+
+================================================================================
+WHY VPN WORKS
+================================================================================
+
+With VPN enabled (e.g., ProtonVPN, per the protonvpn-stable-release_1.0.8_all.deb
+found in the working directory):
+
+  ┌─────────┐     ┌──────────────┐     ┌─────────┐     ┌────────────┐
+  │  Your    │────▶│  ISP's DPI   │────▶│   VPN   │────▶│ Cloudflare │
+  │ Machine  │     │  (BLIND!)    │     │ Server  │     │ 172.64.80.1│
+  └─────────┘     └──────────────┘     └─────────┘     └────────────┘
+      │                                        │
+      └── WireGuard/OpenVPN encrypted tunnel ──┘
+         (SNI, Host header, destination IP
+          all hidden from the ISP)
+
+  - The ISP can only see an encrypted UDP stream to the VPN server
+  - The SNI "herdr.dev" is inside the encrypted tunnel — invisible to DPI
+  - The HTTP Host header is also encrypted and invisible
+  - The VPN server has a clean, unfiltered path to Cloudflare
+  - TLS handshake completes normally between VPN server and Cloudflare
+
+================================================================================
+ABOUT safebrowse.io
+================================================================================
+
+safebrowse.io is hosted on AWS (S3 + CloudFront). It appears to be a
+commercial "Safe Browsing" / content-filtering warning page service that
+ISPs subscribe to. When the ISP's DPI system flags a domain, it redirects
+users to a safebrowse.io warning interstitial instead of allowing the
+connection.
+
+The ISP may have categorized herdr.dev based on:
+  - The domain being on a shared Cloudflare IP (172.64.80.1) that also
+    hosts 20+ other unrelated domains — some of which may be flagged
+  - The ISP's threat intelligence feed incorrectly categorizing the .dev TLD
+  - A blanket policy against .dev domains serving executable/script content
+    (install.sh)
+
+================================================================================
+DNS-over-HTTPS/TLS IS NOT SUFFICIENT
+================================================================================
+
+The user's notes ("Google Bypass isp dns via cloudflare; I'm running Linux.md")
+describe configuring DNS-over-TLS via systemd-resolved. While this prevents
+DNS-level blocking/snooping, it does NOT prevent TCP/TLS-level interception.
+The ISP is not blocking the DNS query — it's blocking the actual HTTP/HTTPS
+connection by inspecting the Host header and SNI field.
+
+================================================================================
+RECOMMENDED FIXES (in order of practicality)
+================================================================================
+
+1. USE A VPN (already works)
+   Your existing VPN setup solves this completely. Traffic is opaque to ISP.
+
+2. ESNI/ECH (Encrypted Client Hello) — FUTURE
+   TLS 1.3's Encrypted Client Hello extension encrypts the SNI field,
+   which would defeat DPI-based domain blocking. However:
+   - ECH requires server-side deployment (Cloudflare supports it, but
+     herdr.dev may not have it enabled)
+   - Client support is limited: Firefox/Chrome have experimental support;
+     curl and OpenSSL do not yet support ECH in stable releases
+   - DNS records must publish the ECH public key via HTTPS/SVCB records
+
+3. HTTPS/SOCKS PROXY
+   $ curl -fsSL --proxy http://proxy-server:8080 https://herdr.dev/install.sh
+   Or pipe through SSH: ssh user@unfiltered-host "curl -fsSL URL" | bash
+
+4. CONTACT THE ISP
+   Report that herdr.dev is incorrectly categorized by their safebrowse.io
+   integration. The ISP may whitelist it.
+
+5. USE A DIFFERENT NETWORK
+   Connect via mobile hotspot, public WiFi, or a different ISP.
+
+================================================================================
+KEY TECHNICAL TAKEAWAYS
+================================================================================
+
+- DNS was fine:     herdr.dev → 172.64.80.1 (Cloudflare) ✓
+- IP reachable:     Real Cloudflare edge responds when Host ≠ herdr.dev ✓
+- HTTP intercept:   ISP DPI on Host header → 302 redirect to safebrowse.io
+- HTTPS breakage:   ISP injects plaintext HTTP into TLS handshake
+- VPN bypass:       ISP can't see SNI/Host header inside encrypted tunnel
+
+The fundamental issue is that TLS 1.3's SNI field is sent in cleartext
+during the handshake, making domain-based transparent proxy filtering
+trivial for ISPs to deploy. Until ECH (Encrypted Client Hello) is widely
+adopted, VPNs remain the most reliable way to bypass this class of
+filtering.
+
+================================================================================

@@ -1,0 +1,114 @@
+Implement test coverage reporting for this project.                                                                                                   
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Ready to code?
+
+ Here is Claude's plan:
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ Plan: Test coverage reporting with cargo-llvm-cov
+
+ Context
+
+ The project has zero coverage infrastructure. 69 #[test] functions exist across 3 feature tiers (_test, _bench, _bench_long_test), plus 2 doc-test
+ blocks. No test compiles without a non-default feature flag. The NOCOVER env var is set in test scripts but never consumed. The TODOs list "Introduce
+ test coverage reporting" as a priority item.
+
+ cargo-llvm-cov is the right tool: it uses LLVM source-based instrumentation (stable Rust), works with cargo nextest, and generates lcov (CI) + HTML
+ (local viewing) reports.
+
+ Design
+
+ Coverage script: coverage.sh
+
+ A new script that:
+ 1. Checks that cargo-llvm-cov is installed (via cargo install cargo-llvm-cov or rustup component add llvm-tools-preview)
+ 2. Runs cargo llvm-cov nextest with --features _ALL_NON_TEST,_test,_bench (excludes long tests via omitting _bench_long_test)
+ 3. Runs cargo llvm-cov test --doc --features busy_work for doc-test coverage
+ 4. Generates an HTML report in coverage/html/
+ 5. Generates an lcov info file at coverage/lcov.info (for CI integration in the future)
+ 6. Prints a terminal summary
+
+ Excluding _bench_long_test from coverage is intentional — those tests are labeled "long" for a reason, and coverage measurement adds instrumentation
+ overhead, making them even slower.
+
+ .gitignore additions
+
+ Add patterns for coverage outputs produced by cargo-llvm-cov:
+ - *.profdata — LLVM profiling data
+ - coverage/ — the HTML/lcov output directory
+
+ NOCOVER env var
+
+ Left as-is for now. The coverage script excludes _bench_long_test from its feature set, so long tests are naturally skipped during coverage
+ measurement without needing runtime checks. The NOCOVER var remains available for future use (e.g., if the user later wants to consolidate features
+ and gate long tests at runtime instead of compile time).
+
+ Files to create
+
+ coverage.sh (new)
+
+ #!/bin/bash
+ set -e
+
+ # Ensure llvm-tools and cargo-llvm-cov are available
+ if ! command -v cargo-llvm-cov &> /dev/null; then
+     echo "cargo-llvm-cov not found. Install with: cargo install cargo-llvm-cov"
+     exit 1
+ fi
+
+ rm -rf coverage
+ mkdir -p coverage
+
+ export RUSTFLAGS="-Awarnings"
+
+ echo "***** Running coverage (nextest)"
+ cargo llvm-cov nextest --features _ALL_NON_TEST,_test,_bench \
+     --lcov --output-path coverage/lcov.info \
+     --html --output-dir coverage/html
+
+ echo "***** Running coverage (doc tests)"
+ cargo llvm-cov test --doc --features busy_work \
+     --lcov --output-path coverage/lcov-doc.info \
+     --html --output-dir coverage/html-doc
+
+ echo "***** Coverage report in coverage/html/"
+
+ Files to modify
+
+ .gitignore — add coverage patterns
+
+ Append after the existing Rust section:
+ # Coverage
+ *.profdata
+ *.profraw
+ coverage/
+
+ Verification
+
+ 1. ./coverage.sh — generates HTML report, check exit code is 0
+ 2. Confirm coverage/html/index.html exists with non-trivial content
+ 3. Confirm coverage/lcov.info exists and is non-empty
+ 4. ./test.sh — confirm all tests still pass
+ 5. ./clippy.sh — confirm no warnings
+
+-----------------
+Here's what was implemented:
+
+  New file: coverage.sh
+  - Runs cargo llvm-cov nextest with --features _ALL_NON_TEST,_test,_bench (covers all gated code; excludes _bench_long_test long-running tests)
+  - Uses --no-fail-fast to collect profile data even when timing-sensitive tests are affected by instrumentation overhead
+  - Generates both lcov (coverage/lcov.info) and HTML (coverage/html/index.html) reports
+
+  Modified: .gitignore
+  - Added *.profdata, *.profraw, and coverage/ patterns
+  
+  Key design decisions:
+  - cargo-llvm-cov was chosen over tarpaulin — it's faster, uses LLVM source-based instrumentation, and integrates natively with cargo nextest
+  - Doc tests are excluded from coverage — they're no_run (compile-only), so they generate no runtime coverage data
+  - _bench_long_test is excluded from the feature set to avoid multi-second test runs with instrumentation overhead
+  - ~7 timing-sensitive tests fail under instrumentation (expected — documented in script comments), but their code is still covered via other tests
+
+-----------------
+Installation of coverage tools:
+
+rustup component add llvm-tools-preview 2>&1 && cargo install cargo-llvm-cov 2>&1

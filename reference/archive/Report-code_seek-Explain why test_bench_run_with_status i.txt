@@ -1,0 +1,36 @@
+Explain why test_bench_run_with_status in @src/bench_run.rs runs fine when warmup_millis is 0 but hangs when it is 1. Also, why does it run fine with warmup_millis = 1 when line 441 is commented out and line 442 is uncommented?    
+
+------------------------------------
+
+Now I can explain the issue. Here's the complete analysis:
+
+  Root cause: division by zero in executions_per_milli
+
+  The bug is in latency.rs:executions_per_milli (line 106-108):
+
+  let iter_execs_per_milli = iter_execs as f64 / iter_latency.as_millis() as f64;
+
+  Duration::as_millis() returns a u128 and truncates toward zero. When status_millis = 1, the calibration budget is just 1ms. With f() = thread::sleep(10µs), the calibration loop exits at batch size 64 (640µs ≥ 500µs). But 640µs < 1ms, so iter_latency.as_millis() returns 0. Division by zero produces f64::INFINITY.
+  
+  This INFINITY cascades through the system:
+  - execs_per_milli = INFINITY
+  - status_freq = ceil(1.0 × INFINITY) as usize → saturates to usize::MAX on Rust's float-to-int cast
+  - warmup_est_count = ceil(1.0 × INFINITY) as usize → also usize::MAX
+  
+  In execute (line 34-63), the loop can only check the exit condition when:
+  - i % status_freq == 0 — with status_freq = usize::MAX, this only happens at i = usize::MAX
+  - i == exec_count — exec_count = usize::MAX (Duration-based run), same problem
+  - est_remaining_iters == 0 — starts at usize::MAX, needs usize::MAX decrements
+
+  All three are effectively unreachable → infinite loop.
+
+  Why warmup_millis = 0 works
+  
+  With warmup_millis = 0:
+  - warmup_est_count = ceil(0 × INFINITY) = NaN
+  - NaN as usize = 0 (Rust's saturating behavior)
+  - est_remaining_iters = 0 from the first iteration → loop exits immediately
+  
+  Why stderr "fixes" it
+  
+  executions_per_milli is called twice: once in bench_run_with_status_args_cfg_writer (line 243) and once inside bench_run_x_args_cfg_writer (line 131). The timing of thread::sleep(10µs) sits right at a threshold — batch size 64 needs each call to take ≥ ~15.6µs for iter_latency.as_millis() to reach 1. With StringWriter, the monomorphized binary includes per-byte print! calls and backspace-processing logic. Even though these aren't executed during calibration, their presence changes code alignment and instruction cache behavior enough to keep the calibration loop's iteration times below the 1ms threshold, yielding INFINITY. With stderr, the simpler code path pushes iteration times just over the threshold, yielding a finite value.

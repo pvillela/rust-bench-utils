@@ -1,0 +1,199 @@
+Here are the detailed elaborations on each remaining gap:                                                                                             
+                                                                                                                                                      
+  ---                                                                                                                                                   
+  1. Wilcoxon methods on Comp (behind _dev_support)                                                                                                     
+                                                                                                                                                        
+  What's untested: Four public methods in comp.rs:217-248:                                                                                              
+  - wilcoxon_rank_sum_w() — returns the raw W statistic from the Wilcoxon rank-sum test                                                                 
+  - wilcoxon_rank_sum_z() — normal approximation z-score                                                                                                
+  - wilcoxon_rank_sum_p() — p-value from that approximation                                                                                             
+  - wilcoxon_rank_sum_test() — full hypothesis test result                                                                                              
+                                                                                                                                                        
+  All four delegate to the private rank_sum() method (line 199-215), which reconstructs sample iterators from the HDR histogram using                   
+  hist().iter_recorded() and constructs a basic_stats::wilcoxon::RankSum from those iterators.                                                          
+                                                                                                                                                        
+  Why this matters: The rank_sum() method is non-trivial — it flattens a compressed HDR histogram back into (value, count) pairs, passes them to        
+  RankSum::from_iters_with_counts(), and expects strictly increasing order (the .expect() on line 214). A refactor that touches HDR iteration, the    
+  RankSum constructor assumptions, or even a change to RankSum's order-sensitivity in basic_stats could silently break this. Since there are zero tests 
+  exercising this path, such a break would only be caught by a downstream consumer like bench_diff (if they even use the Wilcoxon path).              
+
+  What a test would need: Two BenchOuts collected with _dev_support enabled (so hist() is accessible), fed into Comp::new(), then each of the four      
+  methods called and compared against known-good values from basic_stats::wilcoxon directly.
+                                                                                                                                                        
+  ---                                                                                                                                                 
+  2. Feature-gated BenchOut field accessors
+                                                                                                                                                        
+  What's untested: Two groups of getters in bench_out.rs:
+                                                                                                                                                        
+  - _dev_support group (line 248-253): hist() — returns &Timing (the raw HDR histogram). This one is exercised indirectly because rank_sum() uses it,   
+  but there's no test that calls hist() directly and verifies the returned histogram's properties (count, min, max, percentiles).                       
+  - _bench_diff group (lines 255-288): sum(), sum2(), n_ln(), sum_ln(), sum2_ln() — five raw-field getters. These exist to let the sibling bench_diff   
+  crate access the raw log-normal moments. The _bench_diff feature is defined in Cargo.toml:54 as ["__core", "_dev_support"] — it bundles what          
+  bench_diff needs.
+                                                                                                                                                        
+  Why this matters: These accessors are simple one-liners, so the risk of them being wrong is low. But the _bench_diff feature as a whole has zero test 
+  coverage in this crate. There is no test that compiles with _bench_diff and exercises any code path. This means a future change that accidentally
+  breaks the feature combination (e.g., removing a #[cfg(feature = "_bench_diff")] gate, or changing a field visibility) would only be caught when the  
+  sibling crate fails to compile. The existing check-features.sh script may or may not cover _bench_diff (it's not a default feature, so it depends on
+  whether the script includes it).
+
+  What a test would need: A test module gated with #[cfg(feature = "_bench_diff")] that creates a BenchOut, populates it, and calls each getter,        
+  verifying the returned values match expectations.
+                                                                                                                                                        
+  ---                                                                                                                                                   
+  3. bench_run_with_status() — untestable due to hardcoded I/O
+                                                                                                                                                        
+  The problem: bench_run_with_status() at bench_run.rs:144-194 constructs two closures (warmup_status and exec_status) that write directly to stderr via
+   eprint! and stderr().flush(). The header callback is user-provided and could write anywhere, but the built-in status closures hardcode stderr.       
+                                                                                                                                                      
+  This makes automated testing difficult because:                                                                                                       
+  - You can't capture the output without redirecting stderr at the process level (possible in Rust tests via std::io::set_output_capture, but that only
+  works with --nocapture and cargo test, not cargo nextest in all configurations).                                                                      
+  - You can't verify the format/content of the status messages without parsing terminal escape sequences (\u{8} backspaces for in-place updates).     
+                                                                                                                                                        
+  Why this matters: While the function's core logic (warmup → execute) is the same path as bench_run_x, the status-printing closures contain non-trivial
+   logic:                                                                                                                                               
+  - Status length tracking for backspace-based in-place updates (lines 152-163)                                                                         
+  - Preamble printing conditional on first invocation (status_len == 0 check)                                                                           
+  - The \n separator between warmup and exec status to prevent mixing (line 180 comment explains the subtlety)                                        
+                                                                                                                                                        
+  A regression in this I/O formatting logic wouldn't be caught until a human runs the function and sees garbled output.                                 
+                                                                                                                                                        
+  Possible fix: Refactor bench_run_x to accept a dyn Write (or a generic W: Write) instead of having status closures hardcode stderr. The public        
+  bench_run_with_status would pass stderr(), but tests could pass a Vec<u8> or String for assertion.                                                    
+                                                                                                                                                        
+  ---                                                                                                                                                   
+  4. No fuzz or property-based tests
+                                                                                                                                                        
+  What's missing: The test suite only exercises "happy path" inputs — typical latencies in the microsecond-to-millisecond range, moderate sample sizes
+  (k=5, 7, 80, 100), and expected log-normal distributions. Edge cases not covered:                                                                     
+                                                                                                                                                      
+  ┌───────────────────┬─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐   
+  │     Category      │                                                     Example edge cases                                                      │ 
+  ├───────────────────┼─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤   
+  │ Extreme values    │ Duration::MAX, usize::MAX counts, latencies of exactly 0, latency overflow when converting between units                    │ 
+  ├───────────────────┼─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤   
+  │ Empty/minimal     │ RunLength::Count(0), RunLength::Count(1) (single observation — t-tests require n ≥ 2), warmup=0 with no data collected      │   
+  │ samples           │                                                                                                                             │   
+  ├───────────────────┼─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤   
+  │ Zero-variance     │ All latencies identical (stdev=0) — would cause division by zero in t-statistics; the basic_stats crate returns Err for     │   
+  │ data              │ this, which gets unwrapped via .aok() → panic                                                                               │ 
+  ├───────────────────┼─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤   
+  │ Histogram edge    │ Latency larger than the initial histogram capacity (auto-resize is tested implicitly, but not with extreme values),         │ 
+  │ cases             │ recording into histogram with very low sigfig                                                                               │   
+  ├───────────────────┼─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+  │ NaN/Inf           │ What happens if ln(0) is computed for a zero-latency observation? (Currently guarded by if elapsed > 0 on line 90 of        │   
+  │ propagation       │ bench_out.rs, so this specific case is handled — but it's not tested.)                                                      │   
+  └───────────────────┴─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+                                                                                                                                                        
+  Why this matters: These edge cases are where arithmetic panics, silent truncation, or statistically invalid outputs live. The existing test at        
+  bench_run.rs:255-258 (test_bench_run_with_timeout with Duration::from_nanos(1)) is a step in this direction — it validates that a near-zero timeout
+  still produces some data — but it's the exception, not the norm.                                                                                      
+                                                                                                                                                      
+  What to add: Property-based tests (via proptest or quickcheck) that:                                                                                  
+  - Generate arbitrary RunLength values and verify bench_run doesn't panic
+  - Generate log-normal samples with extreme parameters (sigma → 0, sigma → ∞) and verify statistics remain finite                                      
+  - Round-trip latency values through latency_as_u64 → latency_from_u64 across all LatencyUnit pairs                                                  
+                                                                                                                                                        
+✻ Sautéed for 1m 15s                                                                                                                                    
+                                                                                                                                                        
+❯ What about your statement "Let me check on the new diagnostics — many appear to be pre-existing feature-gating issues. The busy_work.rs               
+  "unlinked-file" diagnostic is notable.". What do you mean by that?                                                                                    
+                                                                                                                                                        
+● Good question. Here's what I meant:                                                                                                                   
+                                                                                                                                                        
+  The busy_work.rs "unlinked-file" diagnostic                                                                                                           
+                                                                                                                                                        
+  busy_work.rs exists on disk at src/busy_work.rs, but rust-analyzer considers it "unlinked" — meaning it's not part of any crate from the IDE's        
+  perspective. This happens because of how the module is conditionally included in lib.rs:20-23:                                                      
+                                                                                                                                                        
+  #[cfg(feature = "busy_work")]                                                                                                                         
+  mod busy_work;                                                                                                                                        
+  #[cfg(feature = "busy_work")]                                                                                                                         
+  pub use busy_work::*;                                                                                                                                 
+                                                                                                                                                        
+  When rust-analyzer runs cargo check in the IDE, it uses the default feature set. Looking at Cargo.toml:35:                                            
+                                                                                                                                                        
+  default = ["_bench_run", "__core"]                                                                                                                    
+                                                                                                                                                        
+  busy_work is not in default. So rust-analyzer never sees busy_work as part of the crate, and treats the file as orphaned — no autocomplete, no inline 
+  errors, no jump-to-definition. This means:                                                                                                            
+                                                                                                                                                        
+  1. The tests the test-doctor just added to busy_work.rs (4 tests: test_busy_work_minimal, test_busy_work_zero, test_calibrate_busy_work_x,            
+  test_calibrate_busy_work) are invisible to the IDE unless you explicitly run with --features busy_work. They'll only be found during
+  ./test-features.sh or when someone explicitly enables the feature.                                                                                    
+  2. You can't interactively work on that file with IDE tooling — no rust-analyzer diagnostics, no go-to-definition for Sha256, black_box, etc.       
+  3. This is by design (the module should be gated), but it's a practical friction point: anyone editing busy_work.rs in the IDE gets a degraded        
+  experience unless they configure rust-analyzer to pass --features busy_work.                                                                          
+                                                                                                                                                        
+  The rest of the diagnostics                                                                                                                           
+                                                                                                                                                      
+  The other diagnostics are all from bench files (benches/criterion_plain.rs, benches/criterion_comp.rs, benches/validate_bench_run.rs,                 
+  benches/validate_latency_overhead.rs) and pre-existing feature-gating issues (_dev_support inactive code in comp.rs, approx_eq and regex imports gated
+   behind disabled features). None were caused by the test-doctor's changes — they're just the normal noise of a crate with heavy #[cfg] gating being   
+  viewed without all features enabled.                                                                                                                
+
+✻ Brewed for 31s
+
+❯ That's BS. VSCode, which uses Rust Analyzer, gives me full code completion and diagnostics on busy_work. That module is used in several benches. your 
+   test analysis and recommendations should not just be based on default features.                                                                      
+  ⎿  ⧉ Selected 1 lines from src/busy_work.rs in Visual Studio Code                                                                                     
+                                                                                                                                                        
+● You're right, I was wrong about that. The benches reference busy_work, so rust-analyzer sees it through those paths, and VSCode likely also configures
+   the feature in .vscode/settings.json. My assumption based on default features was incorrect.                                                         
+                                                                                                                                                        
+  Let me actually check what feature combinations are tested, so my gap analysis is grounded in reality.                                                
+                                                                                                                                                        
+  Searched for 1 pattern, read 2 files (ctrl+o to expand)                                                                                               
+                                                                                                                                                      
+● You're right — I was wrong. Let me correct my analysis with actual feature coverage visibility.
+                                                            
+  Looking at test-features.sh, the test matrix covers these combinations:                                                                               
+                                                                                                                                                        
+  ┌───────────────────────────┬───────────────────────────────────────────────────────────┐                                                             
+  │           Combo           │                     Features enabled                      │                                                             
+  ├───────────────────────────┼───────────────────────────────────────────────────────────┤                                                             
+  │ default                   │ _bench_run, __core                                        │                                                             
+  ├───────────────────────────┼───────────────────────────────────────────────────────────┤                                                             
+  │ busy_work                 │ busy_work, _bench_run, __core                             │                                                             
+  ├───────────────────────────┼───────────────────────────────────────────────────────────┤                                                             
+  │ _bench_diff (no default)  │ __core, _dev_support, __stats_opt, basic_stats/aok, regex │                                                             
+  ├───────────────────────────┼───────────────────────────────────────────────────────────┤                                                             
+  │ _dev_support (no default) │ __stats_opt, basic_stats/aok, regex                       │                                                           
+  ├───────────────────────────┼───────────────────────────────────────────────────────────┤                                                             
+  │ --all-features            │ everything                                                │                                                           
+  └───────────────────────────┴───────────────────────────────────────────────────────────┘                                                             
+                                                                                                                                                      
+  With that in mind, here's a re-evaluation of each gap:                                                                                                
+                                                                                                                                                      
+  ---                                                                                                                                                   
+  1. Wilcoxon methods on Comp — still a real gap                                                                                                      
+                                                                                                                                                        
+  The Wilcoxon methods are gated behind #[cfg(feature = "_dev_support")] in comp.rs. But the existing tests in comp.rs require _dev_utils + _bench_run.
+  And _dev_support does NOT imply either of those. The test run for _dev_support (line 19 of test-features.sh) compiles without _bench_run, which means 
+  the entire comp.rs test module is excluded, and no Wilcoxon code path ever executes in tests.                                                       
+                                                                                                                                                        
+  Concretely: rank_sum() at comp.rs:200-215 has an .expect("data should be in strictly increasing order") on line 214 that has never been verified to be
+   reachable (i.e., does HDR histogram iteration actually produce strictly increasing values? almost certainly yes, but unverified).
+                                                                                                                                                        
+  2. _bench_diff accessors — still a real gap                                                                                                           
+   
+  Same pattern. The accessors are gated behind #[cfg(feature = "_bench_diff")]. The bench_out.rs test module requires _dev_utils + _bench_run. The      
+  _bench_diff test run doesn't include _bench_run or _dev_utils, so the test module doesn't compile. Zero tests exercise the _bench_diff accessor path
+  in this crate.                                                                                                                                        
+                                                                                                                                                      
+  The sibling bench_diff crate exercises these through integration, but that means breakage is detected one crate away — not ideal for a quick          
+  ./test-features.sh run during development.
+                                                                                                                                                        
+  3. bench_run_with_status() — still a real gap (no feature-based nuance here)                                                                          
+   
+  The I/O is hardcoded to stderr. This one's independent of feature flags.                                                                              
+                                                                                                                                                      
+  4. Fuzz/property tests — still a real gap                                                                                                             
+                                                                                                                                                      
+  Also independent of feature flags.                                                                                                                    
+                                                                                                                                                      
+  ---                                                                                                                                                   
+  So my four gaps are still real — they just weren't accurate about busy_work.rs being "unlinked" to rust-analyzer. The actual issue is subtler: the
+  sub-test-feature-combinations (_dev_support, _bench_diff) compile code paths that no test ever runs, because the tests require different features     
+  (_dev_utils, _bench_run) that those runs don't enable.        

@@ -1,0 +1,39 @@
+The remaining usize occurrences are all necessary:
+  - take(iter_execs as usize) — Iterator::take() requires usize
+  - repeat(status_len as usize) — str::repeat() requires usize
+  - out.arity() as usize — array indexing via Index<usize> requires usize
+  - test_support.rs — Write trait mandates Result<usize>
+
+  These are all casts at stdlib API boundaries, not type definitions.
+
+  Summary of changes (10 files):
+
+  ┌──────────────────────────────────────┬───────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+  │                 File                 │                                                  Changes                                                  │
+  ├──────────────────────────────────────┼───────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+  │ benches/support/bench_basic_naive.rs │ nrepeats field and parse                                                                                  │
+  ├──────────────────────────────────────┼───────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+  │ examples/busy_work.rs                │ const N: u64                                                                                              │
+  ├──────────────────────────────────────┼───────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+  │ src/bench_cfg.rs                     │ RunLength variants (2), estimated_count, get_exec_count_and_duration, status_freq, usize::MAX → u64::MAX, │
+  │                                      │  several as usize → as u64                                                                                │
+  ├──────────────────────────────────────┼───────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+  │ src/bench_run.rs                     │ exec_count cast, from_str_radix calls (5)                                                                 │
+  ├──────────────────────────────────────┼───────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+  │ src/bench_support.rs                 │ group_size param and exec count cast                                                                      │
+  ├──────────────────────────────────────┼───────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+  │ src/latency.rs                       │ acc_execs, 2usize → 2u64, take cast                                                                       │
+  ├──────────────────────────────────────┼───────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+  │ src/multi/bench_out.rs               │ arity field and method, K as u64, loop casts                                                              │
+  ├──────────────────────────────────────┼───────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+  │ src/multi/bench_run.rs               │ status_freq, est_count, status closure type, from_str_radix (5), exec count cast                          │
+  ├──────────────────────────────────────┼───────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+  │ src/status.rs                        │ All FnMut(Duration, usize, usize) → FnMut(Duration, u64, u64), FnMut(usize) → FnMut(u64), status_len,     │
+  │                                      │ closure params                                                                                            │
+  └──────────────────────────────────────┴───────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+  Preserved usize:
+  - All 12 const K: usize const-generic parameters
+  - Index<usize> trait impl and fn index(&self, index: usize) in multi/bench_out.rs
+  - Write::write return type in test_support.rs (stdlib trait mandate)
+  

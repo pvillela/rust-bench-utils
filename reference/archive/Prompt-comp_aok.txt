@@ -1,0 +1,1 @@
+Update the source code and/or doc comments in @src/comp.rs for `struct Comp` and its functions that use the `aok()` method or call other functions that call `aok()`. Use the same pattern as used in @src/bench_out.rs for `struct BenchOut`.

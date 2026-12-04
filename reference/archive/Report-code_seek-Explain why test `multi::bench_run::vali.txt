@@ -1,0 +1,114 @@
+Explain why test `bench_run::validate::without_status` in @src/bench_run.rs runs much faster than test `multi::bench_run::validate::without_status1` in @src/multi/bench_run.rs when each is executed with `cargo test -r`. Identify the code changes to `multi::bench_run::validate::without_status1` so it runs as fast as the other one.
+
+----------------------------------------
+
+Why bench_run::validate::without_status (non-multi) is faster than multi::bench_run::validate::without_status1
+
+ Root Cause
+
+ The performance difference stems from how the benchmark closures are constructed. The
+ non-multi test creates the BusyWork closure once (calibrating effort from target
+ latency a single time), while the multi test re-creates a new BusyWork on every
+ single invocation — meaning it re-runs the expensive calibration loop on each iteration.
+
+ Non-multi: bench_run::validate::without_status (FAST)
+
+ src/bench_run.rs:226-227, function run_bench:
+ let f = BusyWork::new(target_latency).fun();
+
+ BusyWork::new() calibrates the effort once, then .fun() returns a closure that
+ captures the effort value. Every subsequent call to f() just executes
+ BusyWork::work(effort) — a straight SHA-256 hashing loop with no calibration overhead.
+
+ Multi: multi::bench_run::validate::without_status1 (SLOW)
+
+ src/multi/bench_run.rs:340-346, function fs1:
+ fn fs1(base_target_latency: Duration) -> (impl Fn() + Clone, impl Fn() + Clone) {
+     (
+         move || {
+             BusyWork::new(base_target_latency).fun()();  // calibrates EVERY call
+         },
+         || (),
+     )
+ }
+
+ The closure returned by fs1 calls BusyWork::new() on every invocation.
+ BusyWork::new() internally runs effort_from_latency_and_budget — an iterative
+ calibration that executes BusyWork::work() with exponentially growing effort values
+ (1, 2, 4, 8, …) until the accumulated latency reaches max(1ms, target_latency/2).
+
+ This calibration overhead is included in every benchmark iteration, both during
+ the bench_run_x data collection AND during the raw-latency validation that follows:
+
+ src/multi/bench_run.rs:279-283:
+ raw_latencies.push(latency(|| {
+     for _ in 0..exec_count {
+         fs.0();  // calls BusyWork::new().fun()() every time
+     }
+ }));
+
+ Concrete impact
+
+ ┌─────────────┬────────────────┬───────────────┬───────────────────┬──────────┐
+ │    Test     │ target_latency │ calib. budget │ overhead per iter │ slowdown │
+ ├─────────────┼────────────────┼───────────────┼───────────────────┼──────────┤
+ │ test_millis │ 10ms           │ 5ms           │ ~5ms              │ ~1.5×    │
+ ├─────────────┼────────────────┼───────────────┼───────────────────┼──────────┤
+ │ test_micros │ 50μs           │ 1ms           │ ~1ms              │ ~21×     │
+ └─────────────┴────────────────┴───────────────┴───────────────────┴──────────┘
+
+ The test_micros case is dramatically affected: each intended 50μs iteration actually
+ takes ~1ms due to per-iteration calibration.
+
+ The same issue affects fs2 (line 357-358), which creates two BusyWork instances
+ per call:
+
+ move || {
+     BusyWork::new(base_target_latency - latency_delta).fun()();
+     BusyWork::new(latency_delta).fun()();
+ }
+
+ Fix
+
+ Change fs1 and fs2 in src/multi/bench_run.rs to create BusyWork once and
+ capture the resulting closure, matching the non-multi pattern.
+
+ Change 1 — fs1 (line 340)
+
+ fn fs1(base_target_latency: Duration) -> (impl Fn() + Clone, impl Fn() + Clone) {
+     let f = BusyWork::new(base_target_latency).fun();  // calibrate once
+     (f, || ())
+ }
+
+ Note: the move keyword is removed because f already owns its state (it captures
+ effort by value). The closure returned by BusyWork::fun() is itself Clone.
+
+ Change 2 — fs2 (line 353)
+
+ fn fs2(base_target_latency: Duration) -> (impl Fn() + Clone, impl Fn() + Clone) {
+     let latency_delta = base_target_latency / 10;
+     let f0a = BusyWork::new(base_target_latency - latency_delta).fun();
+     let f0b = BusyWork::new(latency_delta).fun();
+     (
+         move || { f0a(); f0b(); },
+         BusyWork::new(base_target_latency).fun(),  // already correct
+     )
+ }
+
+ Files modified
+
+ - src/multi/bench_run.rs — fs1 (line 340) and fs2 (line 353) in the validate
+ test module
+
+ Verification
+
+ 1. Run the multi without_status1 tests before the fix to observe the baseline:
+ cargo test -r --package bench_utils --lib --all-features -- multi::bench_run::validate::without_status1 --nocapture
+ 2. Apply the fix.
+ 3. Run again and confirm the "test total elapsed time" is now comparable to the non-multi
+ counterpart:
+ cargo test -r --package bench_utils --lib --all-features -- bench_run::validate::without_status --nocapture
+ 4. Run all validate tests to ensure correctness (latency assertions still pass):
+ cargo test -r --package bench_utils --lib --all-features -- bench_run::validate
+ cargo test -r --package bench_utils --lib --all-features -- multi::bench_run::validate
+ 

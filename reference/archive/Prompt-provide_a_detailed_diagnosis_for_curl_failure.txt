@@ -1,0 +1,3 @@
+Provide a detailed diagnosis for why this command fails `curl -fsSL https://herdr.dev/install.sh` here but succeeds when I run it with a VPN enabled. Include an analysis of what the `herdr.dev` CDN or my ISP may be doing wrong.
+
+But how is my browser able to get a valid response to `https://herdr.dev/install.sh` without the VPN?

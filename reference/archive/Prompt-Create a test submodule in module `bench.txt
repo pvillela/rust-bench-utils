@@ -1,0 +1,3 @@
+Create a test submodule in module `bench_run` named `validate_no_status` that is analogous to the existing `validate_with_status` but calls `bench_run` instead of `bench_run_with_status`.
+
+Modify and rename test module `multi::bench_run::validate` to be analogous to `bench_run::validate_with_status`, and also create a new test module `multi::bench_run::validate_no_status` analogous to the corresponding test submodule of top-level `bench_run`.

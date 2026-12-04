@@ -1,0 +1,147 @@
+I want to remove the reporting_unit field from `BenchCfg` and convert all reporting done by this library to use `Duration` instead of `f64`.
+  In particular, the metrics or statistics involving logarithms of latencies should simply be based on the recording unit as f64 and 
+  have any references to `BenchCfg.conversion_factor` removed. All doc comments should be updated accordingly. In particular, the doc comments
+  for statistics which have an `ln_0` argument should state that the argument unit is the logarithm of the reporting unit. 
+
+
+Plan: Remove reporting_unit from BenchCfg and use Duration for all reporting
+
+ Context
+
+ Currently the library has a two-unit system: latencies are recorded in a recording_unit (default: Nano) and reported in a reporting_unit (default:
+ Micro). A conversion_factor converts between them. All descriptive statistics (mean, stdev, median, percentiles) return f64 in the reporting unit.
+ Log-space statistics use an additive ln(conversion_factor) shift to align with the reporting unit.
+
+ The goal is to simplify by:
+ 1. Removing reporting_unit entirely — only recording_unit remains
+ 2. All descriptive statistics return Duration instead of f64
+ 3. Log-space statistics are based directly on the recording unit values (no conversion factor shift)
+ 4. Doc comments updated everywhere, especially ln_mu0 parameters now documented as "natural log of the hypothesized mean latency, expressed in the
+ recording unit"
+
+ Files to modify
+
+ 1. src/latency.rs — Remove conversion_factor method
+
+ - Remove pub const fn conversion_factor(&self, reporting_unit: Self) -> f64 and its doc comment
+ - Remove the test_conversion_factor test (lines 170-220)
+ ==>- nano_equivalence() stays (still used by latency_as_f64/latency_from_f64)
+
+ 2. src/bench_cfg.rs — Remove reporting_unit and conversion_factor
+
+ - Remove reporting_unit: LatencyUnit field from struct
+ - Remove DEFAULT_REPORTING_UNIT constant
+ - Remove fn reporting_unit() accessor
+ - Remove fn with_reporting_unit() builder
+ - Remove fn conversion_factor()
+ - Update struct-level doc comment (remove bullet about reporting_unit)
+ - Update default() to not set reporting_unit
+ - Update tests:
+   - test_bench_cfg_default: remove reporting_unit() assertion
+   - test_bench_cfg_builder_method_chaining: remove .with_reporting_unit(LatencyUnit::Milli) call and assertion
+
+ 3. src/bench_out.rs — Core statistics changes
+
+ Struct changes:
+ - Remove reporting_unit: LatencyUnit field
+ - Remove fn reporting_unit() accessor
+ - Remove pub(crate) fn conversion_factor()
+ - Update new(cfg) to not copy cfg.reporting_unit()
+ - Update Debug impl to not reference reporting_unit
+
+ Method return type changes:
+ - mean(): return Duration instead of f64 — compute via self.recording_unit.latency_from_f64(sample_mean(...)), remove * self.conversion_factor()
+ - stdev(): return Duration instead of f64 — same pattern
+ ==>- median(): return Duration instead of f64 — self.recording_unit.latency_from_f64(self.summary().median)
+
+ Log-method changes (remove conversion_factor adjustments):
+ - mean_ln(): remove + self.conversion_factor().ln(), return sample_mean(...) directly
+ - student_ln_t(): remove ln_mu0 - self.conversion_factor().ln() adjustment, pass ln_mu0 directly
+ - student_ln_p(): same
+ - student_ln_ci(): remove + self.conversion_factor().ln() from CI bounds
+ - student_ln_test(): same adjustment removal as student_ln_t
+ - Update doc comments on all ln_mu0 parameters: state that ln_mu0 is the natural logarithm of the hypothesized mean latency expressed in the recording
+  unit
+
+ CI/median methods:
+ - student_median_ci(): return (Duration, Duration) instead of Ci, convert exp'd bounds via self.recording_unit.latency_from_f64()
+ - student_value_position_wrt_median_ci(): take value: Duration instead of f64, compare directly against the (Duration, Duration) CI
+
+ Doc comment updates:
+ - Update struct-level doc to remove references to "reporting unit"
+ - Update all method docs that mention reporting unit
+
+ 4. src/summary_stats.rs — Duration fields
+
+ - Change all f64 latency fields to Duration: mean, stdev, min, p1, p5, p10, p25, median, p75, p90, p95, p99, max
+ - Update summary_stats(): remove let factor = out.conversion_factor(), convert histogram values via out.recording_unit.latency_from_u64(...) instead
+ of multiplying by factor. For mean and stdev, use out.mean() and out.stdev() which already return Duration.
+ - Update all doc comments: change "in the reporting unit" to "as a Duration"
+ - Derive PartialEq still works since Duration implements PartialEq
+
+ 5. src/comp.rs — Remove reporting_unit check, handle Duration
+
+ - Comp::new(): remove the reporting_unit equality assertion (keep the recording_unit one)
+ - Remove the "IMPORTANT NOTE" comment block (lines 108-115) — no longer relevant since there's no conversion factor to worry about at all
+ ==>- diff_medians_f1_f2(): convert medians via .as_secs_f64() for subtraction
+ - ratio_medians_f1_f2(): convert via .as_secs_f64() for division
+ - mean_diff_f1_f2(): convert via .as_secs_f64() for subtraction
+ - Update test test_comp_new_panics_on_reporting_unit_mismatch: remove or repurpose (no longer panics on reporting unit mismatch since that check is
+ removed)
+
+ 6. src/multi/bench_out.rs — Multi-bench counterparts
+
+ - Remove fn reporting_unit() method
+ - means(): return [Duration; K] instead of [f64; K]
+ - stdevs(): return [Duration; K] instead of [f64; K]
+ - medians(): return [Duration; K] instead of [f64; K]
+ - student_value_position_wrt_median_cis(): take value: Duration instead of f64
+ - Update tests:
+   - Remove conv_factor and rec_mu adjustment (same pattern as bench_out.rs tests)
+   - test_deref: change expected value from 6000.0 to Duration::from_millis(6), remove .with_reporting_unit()
+
+ 7. src/bench_run.rs — Test updates
+
+ - validate module (feature _bench + busy_work):
+   - run_bench(): change BenchCfg::default().reporting_unit() to .recording_unit()
+   - out.median() now returns Duration — convert via .as_nanos() as f64 for rel_approx_eq! comparison
+ - status module (feature _bench):
+   - run_test(): remove .with_reporting_unit(LatencyUnit::Micro) from cfg construction
+ - simple_tests module (feature _test):
+   - quick_cfg(): remove .with_reporting_unit(LatencyUnit::Nano)
+
+ 8. src/multi/bench_run.rs — Same test patterns
+
+ - Same changes as bench_run.rs tests (validate, status, simple_tests modules)
+
+ 9. src/bench_support.rs — Remove reporting_unit usage
+
+ - Change cfg.reporting_unit() to cfg.recording_unit()
+ - Update target_median_solo/target_median_group computation accordingly
+ - out_solo.median() and out_group.median() now return Duration — convert for f64 arithmetic in the print/comparison logic
+ - Change return type from (f64, f64) to (Duration, Duration)
+
+ 10. benches/validate_bench_run.rs — Remove reporting_unit usage
+
+ - Change BenchCfg::default().reporting_unit() to .recording_unit()
+ - out.median() now returns Duration — convert appropriatelly for rel_approx_eq!
+
+ 11. src/test_support.rs — No changes needed
+
+ Already uses only cfg.recording_unit().
+
+ Key design decisions
+
+ 1. Duration for non-negative values, f64 for differences/ratios: Descriptive stats (mean, stdev, median, percentiles) return Duration. Comp methods
+ that compute differences/ratios stay as f64 (converting Duration internally via .as_secs_f64()).
+ 2. Log statistics stay as f64: mean_ln, stdev_ln, student_ln_* operate on ln(recording_unit_value) and return f64. The ln_mu0 parameter represents
+ ln(hypothesized mean latency in the recording unit).
+ 3. student_median_ci returns (Duration, Duration) instead of Ci: consistent with "all reporting uses Duration."
+ 4. LatencyUnit::conversion_factor is removed: no longer needed since only one unit exists.
+
+ Verification
+
+ 1. ./check.sh — must pass with no errors
+ 2. ./clippy.sh — must pass with no warnings
+ 3. ./test.sh — all tests must pass (this runs both nextest and doc tests)
+ 4. Manually review doc comments for accuracy, especially ln_mu0 parameter docs

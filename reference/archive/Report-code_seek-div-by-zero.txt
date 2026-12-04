@@ -1,0 +1,88 @@
+DIVISION BY ZERO AUDIT — bench_utils Library Code
+===================================================
+
+Scope: /workspaces/bench-utils/src/ (library modules only)
+Excluded: #[cfg(test)] modules, examples, benches, basic-stats sibling crate
+
+======================================================================
+CATEGORY A: Integer Division — Would Cause Rust Runtime Panic
+======================================================================
+
+All three are in src/busy_work.rs:
+
+A1. Line 106
+    Code: (target_latency.as_nanos() * calibration_effort as u128 / latency.as_nanos()) as u32
+    Function: effort_from_latency_and_calibration_effort()
+    Risk: latency could be Duration::ZERO (e.g., BusyWork effort=0 or work faster than
+          measurement resolution). u128 division by zero panics.
+
+A2. Line 126
+    Code: (target_latency.as_nanos() * iter_effort as u128 / iter_latency.as_nanos()) as u32
+    Function: effort_from_latency_and_budget()
+    Risk: iter_latency could be Duration::ZERO. Same panic.
+
+A3. Line 132
+    Code: (target_latency.as_nanos() * acc_effort as u128 / acc_latency.as_nanos()) as u32
+    Function: effort_from_latency_and_budget()
+    Risk: acc_latency could be Duration::ZERO. Same panic.
+
+Context: These compute the BusyWork effort parameter using proportionality:
+  effort = target_latency * calib_effort / measured_latency
+If latency() measures zero for the calibration step, the division panics.
+
+
+======================================================================
+CATEGORY B: f64 Division — Produces NaN or +Inf (No Panic, Silent Corruption)
+======================================================================
+
+B1. src/latency.rs, line 104
+    Code: iter_execs as f64 / iter_latency.as_secs_f64()
+    Function: src_execs_per_sec()
+    Risk: iter_latency could be Duration::ZERO → returns +Inf
+
+B2. src/latency.rs, line 105
+    Code: acc_execs as f64 / acc_latency.as_secs_f64()
+    Function: src_execs_per_sec()
+    Risk: acc_latency could be Duration::ZERO → returns +Inf
+
+B3. src/comp.rs, line 65
+    Code: self.0.median().as_secs_f64() / self.1.median().as_secs_f64()
+    Function: ratio_medians_f1_f2()
+    Risk: If f2 median is Duration::ZERO (empty sample + panic_on_error=false) → NaN or +Inf
+    Note: This is a public API function.
+
+B4. src/bench_support.rs, line 29
+    Code: bench_duration.as_secs_f64() / target_group_latency.as_secs_f64()
+    Function: validate_latency_overhead() (gated by _bench feature)
+    Risk: target_group_latency could be zero → returns +Inf
+    Mitigation: Result is clamped with .max(1) at line 33, limiting downstream harm.
+
+
+======================================================================
+VERIFIED SAFE (Reviewed, No Risk)
+======================================================================
+
+- bench_cfg.rs:52,55    — divisor execs_per_second guarded by assert!(> 0.0) at line 37
+- bench_cfg.rs:174      — divisor is constant 2
+- bench_cfg.rs:181      — divisor is constant 3 (WARMUP_DIVISOR)
+- bench_cfg.rs:185,186,188 — divisor is constant 30 (EXEC_DIVISOR)
+- latency.rs:50,51      — divisor is constant 1_000.0, 1_000_000.0
+- latency.rs:102        — divisor is constant 2
+- multi/bench_run.rs:76 — divisor i starts at 1
+- multi/bench_run.rs:366 — divisor (K as f64).sqrt(), K ∈ {1,2}
+- bench_out.rs          — no direct division; statistics delegated to basic_stats functions
+                          that return Err for insufficient sample size (→ NaN via .aok())
+- All modulo (%) ops    — divisors are constants (2) or guarded by assertions
+
+
+======================================================================
+SEVERITY SUMMARY
+======================================================================
+
+  HIGH   (A1–A3): Integer division by zero → unconditional Rust panic.
+                   Triggerable with zero-effort BusyWork or zero-latency measurement.
+
+  MEDIUM (B1–B3): f64 division by zero → NaN/+Inf silently propagates.
+                   B3 is a public API; B1–B2 affect calibration accuracy.
+
+  LOW    (B4):     f64 division by zero → +Inf, but downstream .max(1) guards result.
