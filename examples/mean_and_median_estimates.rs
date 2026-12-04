@@ -142,7 +142,7 @@ fn run_and_display(
     let cv = stdev / mean;
     let stdev_r = out.stdev_r();
     // `rc_q_ns`/`rc_q_ls` are robust estimators of the *recorded-scale* dispersion (`tau_Y`/
-    // `sigma_Y`, per reference `Fable-edited-Optimum_estimators_of_mean_and_median.md`
+    // `sigma_Y`, per reference `Fable-edited-Optimum_estimators_of_mean_and_median-20261002.md`
     // §3.3-3.4), i.e. of `stdev_r`/`stdev_ln_r`, not of the per-execution `stdev` (which is
     // `stdev_r * sqrt(batch size)` and so is not the right thing to sanity-check them against).
     // `rc_q_*_over_stdev_r_ln_r` should be roughly of order 1 for uncontaminated data; a robust

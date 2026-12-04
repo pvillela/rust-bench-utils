@@ -2,7 +2,7 @@
 //! `rc_q_ns / stdev_r` gaps seen in some tiers of `mean_and_median_estimates.rs` are
 //! outlier-driven, not a defect of the Rousseeuw-Croux `Q_n` robust scale estimator.
 //!
-//! Backs `reference/Q_n_resolution_and_outlier_analysis.md`; see that document for the narrative
+//! Backs `reference/Q_n_resolution_and_outlier_analysis-20260722.md`; see that document for the narrative
 //! and the theory behind each computation. This example only prints raw tables.
 //!
 //! Uses the same target-latency/batch/sample-size tiers as `mean_and_median_estimates.rs`.

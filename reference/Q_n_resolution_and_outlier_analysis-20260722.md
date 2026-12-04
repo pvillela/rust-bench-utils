@@ -2,7 +2,7 @@
 
 > **Context.** `BenchOut::rousseeuw_croux_q_ns`/`_ls` (`src/bench_out.rs`) implement the
 > histogram-based Rousseeuw-Croux `Q_n` robust scale estimator described in
-> `Fable-edited-Optimum_estimators_of_mean_and_median.md` §3.3-3.4. An earlier investigation in
+> `Fable-edited-Optimum_estimators_of_mean_and_median-20261002.md` §3.3-3.4. An earlier investigation in
 > this repository's history found `Q_n` collapsing toward the HDR histogram's bucket-width
 > quantization floor on real latency data, and fixed it by (a) recording same-bucket ("tied")
 > pairs at an `E[|U1-U2|] = width/3` approximation instead of a literal `0`, and (b) raising
@@ -300,7 +300,7 @@ point — `ceil(rank_quantile · total_count)` can land on rank `r+1` instead of
 
 `examples/mean_and_median_estimates.rs` shows `rc_q_ns` reading well below the raw `stdev_r` in
 several tiers even at `sigfig=4`. `Q_n` has a 50% breakdown point by construction (Rousseeuw-Croux;
-see `Fable-edited-Optimum_estimators_of_mean_and_median.md` §3.3) — it is *designed* to ignore up
+see `Fable-edited-Optimum_estimators_of_mean_and_median-20261002.md` §3.3) — it is *designed* to ignore up
 to half the sample if that half is a contaminating tail, whereas `stdev_r` (an ordinary
 sum-of-squares statistic) has 0% breakdown and is inflated by any outliers present. If the tiers
 with the largest gaps are also the ones with genuine outlier contamination, the gap is expected
@@ -454,7 +454,7 @@ diagnostic is the `Q_n` vs `IQR/1.349` comparison, not the Tukey outlier count o
 
 ## See also
 
-- `Fable-edited-Optimum_estimators_of_mean_and_median.md` §3.3-3.4 — the `Q_n`-from-histogram
+- `Fable-edited-Optimum_estimators_of_mean_and_median-20261002.md` §3.3-3.4 — the `Q_n`-from-histogram
   recipe this analysis validates.
 - `examples/q_resolution_analysis.rs` — the reproducible source of every number in this document.
 - `examples/mean_and_median_estimates.rs` — the example whose `rc_q_ns/stdev_r`,

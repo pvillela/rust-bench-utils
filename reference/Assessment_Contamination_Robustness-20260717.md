@@ -1,6 +1,6 @@
 # Assessment: Estimator Robustness under Measurement Contamination
 
-This is the follow-up promised in §5.1 of `Assessment_Improved_Estimators.md` (report #2).
+This is the follow-up promised in §5.1 of `Assessment_Improved_Estimators-20260714.md` (report #2).
 Reports #1 and #2 ranked estimators of a $\mathrm{Lognormal}(\mu, \sigma^2)$ mean under **clean
 i.i.d. sampling**, where the only "outliers" are the population's own tail. Real latency
 measurement adds *contamination* — GC pauses, scheduler preemption, thermal throttling, noisy
@@ -240,7 +240,7 @@ population's tail weight — determines the ranking.
    not from clean-model RMSE.
 
    *Untested candidate that may replace this dial when batch means are skewed:* the **log-space
-   mean** of `Fable-edited-Optimum_estimators_of_mean_and_median.md` §4.1,
+   mean** of `Fable-edited-Optimum_estimators_of_mean_and_median-20261002.md` §4.1,
    $\hat M_{\mathrm{LS}} = \mathrm{median}(\bar Y_j)\, e^{\tilde\sigma_Y^2/2}$ with
    $\tilde\sigma_Y = Q_n(\ln \bar Y_j)$ — algebraically **C times a multiplicative skew
    correction** built from a 50%-breakdown scale. Analytically it keeps C's group breakdown
@@ -251,7 +251,7 @@ population's tail weight — determines the ranking.
    not simulated in this study** — under 20% bursts the corrupted batch means both shift the
    median and inflate $Q_n(\ln \bar Y)$, and how the correction factor responds is an open
    empirical question. See
-   `Reconciliation_notes_Contamination_vs_Fable_mean_estimators.md` §6 for the proposed
+   `Reconciliation_notes_Contamination_vs_Optimum_mean_estimators-20260717.md` §6 for the proposed
    follow-up grid.
 
 3. **For diffuse contamination, keep batches small — or fix the pipeline.** Group-robust

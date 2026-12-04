@@ -9,7 +9,7 @@
 >
 > All mechanical claims are traced to source; the scenario numbers are grounded in
 > `analysis/bench_run_overhead.txt`; the quantization discussion builds on
-> `analysis/Q_n_resolution_and_outlier_analysis.md`.
+> `Q_n_resolution_and_outlier_analysis-20260722.md`.
 
 ---
 
@@ -60,7 +60,7 @@ width is ~0.003–0.006 % at `sigfig=4`. Raw samples are exact, which:
 
 - gives exact quantiles, median, `min`/`max`, and percentiles instead of bucket-edge readouts
   (`value_at_quantile` returns `highest_equivalent`, the *top* bucket edge — see
-  `Q_n_resolution_and_outlier_analysis.md` §1.4);
+  `Q_n_resolution_and_outlier_analysis-20260722.md` §1.4);
 - **eliminates the entire class of quantization workarounds** that the histogram forced: the
   `width/3` tied-pair approximation in `rousseeuw_croux_q_general` (`bench_out.rs:340-349`), the
   `median_equivalent` midpoint convention on inputs and readout, and the `DEFAULT_SIGFIG = 4` tuning
@@ -74,8 +74,8 @@ than approximately from bucket midpoints. (See §4 for the important cost caveat
 
 **2.3 Raw data unlocks future analyses.** Several open questions in this repository's analyses want
 individual samples, not bucket counts: multimodality / clustering detection (the `Q_n ≪ IQR/1.349`
-signature discussed in `Q_n_resolution_and_outlier_analysis.md` §2.4), Kolmogorov–Smirnov tests
-(`Google_ Power_function_for_KS_test.md`), bootstrap resampling, and arbitrary re-quantiling. Raw
+signature discussed in `Q_n_resolution_and_outlier_analysis-20260722.md` §2.4), Kolmogorov–Smirnov tests
+(`Google_ Power_function_for_KS_test-20260704.md`), bootstrap resampling, and arbitrary re-quantiling. Raw
 samples make all of these first-class instead of bucket-resolution approximations.
 
 **2.4 Dependency and mental-model simplification.** A `Vec<f64>` is trivially easier to reason about
@@ -86,7 +86,7 @@ need porting too.
 **But weigh all of the above against one overriding caveat: the exactness upside is real but modest
 in practice.** `sigfig=4` already suppresses quantization to the point that the residual
 `Q_n`/`stdev_r` gaps are contamination-driven, not quantization artifacts
-(`Q_n_resolution_and_outlier_analysis.md` §2), and batching — which fast closures should use anyway —
+(`Q_n_resolution_and_outlier_analysis-20260722.md` §2), and batching — which fast closures should use anyway —
 makes the whole question moot precisely where it would otherwise matter (§4 row 4). So the
 raw-sample exactness win is smaller than it first appears, which is central to the recommendation in
 §6.
@@ -245,10 +245,10 @@ an unbounded one.
 
 ## See also
 
-- `analysis/Q_n_resolution_and_outlier_analysis.md` — why `sigfig=4` is sufficient and why the
+- `Q_n_resolution_and_outlier_analysis-20260722.md` — why `sigfig=4` is sufficient and why the
   residual `Q_n`/`stdev_r` gap is contamination-, not quantization-, driven.
 - `analysis/bench_run_overhead.txt` — the measured recording rates underpinning §4.
-- `analysis/Fable-edited-Optimum_estimators_of_mean_and_median.md` §3.3-3.4 — the histogram-based
+- `Fable-edited-Optimum_estimators_of_mean_and_median-20261002.md` §3.3-3.4 — the histogram-based
   `Q_n`/`S` recipe whose tractability §3.2 discusses.
 - Source: `src/bench_out.rs` (store, robust family), `src/summary_stats.rs` (percentiles),
   `src/bench_cfg.rs` (config/builder), `src/multi/bench_run.rs` + `src/multi/latency_src.rs`

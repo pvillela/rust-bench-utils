@@ -86,7 +86,7 @@ impl Default for CachedStats {
 /// `σ_Y = rc_q_ls` is their robust log-scale spread). Standardizing by `σ_Y/√g` — the scale of the
 /// gap's clean-data sampling noise — makes a single set of cutoffs control false alarms across batch
 /// sizes and sample sizes (empirically calibrated in
-/// `analysis/Mean_check_threshold_calibration.md`). A non-positive gap (no right-tail contamination)
+/// `reference/Mean_check_threshold_calibration-20260723.md`). A non-positive gap (no right-tail contamination)
 /// is always [`MeanVerdict::Insignificant`].
 ///
 /// **High-dispersion caveat:** the standardization assumes `mean_rob` is (near-)unbiased, which
@@ -98,7 +98,7 @@ impl Default for CachedStats {
 /// so treat a non-`Insignificant` verdict on data you believe is clean as a hint you are in it.
 /// [`MeanCheck::sigma_y`] is reported as a partial signal — a large `σ_Y` (typically unbatched /
 /// heavy-tailed) means less reliability — and batching (which drives `σ_Y = σ/√k` down and pushes
-/// the batch means toward normal) is the fix. See `analysis/Mean_check_threshold_calibration.md`.
+/// the batch means toward normal) is the fix. See `reference/Mean_check_threshold_calibration-20260723.md`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MeanVerdict {
     /// Standardized gap below [`MeanCheck::MILD_Z`]: naive mean is trustworthy.
@@ -147,13 +147,13 @@ impl MeanCheck {
     /// Lower bound of the [`MeanVerdict::Mild`] band for the standardized mean-disagreement gap.
     ///
     /// Calibrated so clean data flags `Mild` at most ~5% of the time across the near-normal operating
-    /// range (`σ_Y ≲ 0.1`, `σ ≤ 1`); see `analysis/Mean_check_threshold_calibration.md`.
+    /// range (`σ_Y ≲ 0.1`, `σ ≤ 1`); see `reference/Mean_check_threshold_calibration-20260723.md`.
     pub const MILD_Z: f64 = 2.5;
 
     /// Lower bound of the [`MeanVerdict::Significant`] band for the standardized mean-disagreement gap.
     ///
     /// Calibrated so clean data flags `Significant` at most ~1% of the time across the near-normal
-    /// operating range; see `analysis/Mean_check_threshold_calibration.md`.
+    /// operating range; see `reference/Mean_check_threshold_calibration-20260723.md`.
     pub const SIGNIFICANT_Z: f64 = 4.0;
 }
 

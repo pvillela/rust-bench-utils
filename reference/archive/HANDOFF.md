@@ -24,12 +24,10 @@ The datestamp renames are staged with `git mv` and not committed. All files in `
 
 1. **Failing unit test:** `bench_out::test::test_stdev_panics_on_empty` expects the panic substring "number of recorded values is zero", but `src/bench_out.rs:407` now panics with "number of recorded values is less than 2: …". The message probably changed in `48b8df2`. Either the test or the message needs updating.
 2. **`overhead()` warm-up:** commit `06fe36a` says the warm-up for `bench_run::overhead` was cut to 100 ms, but `pub fn overhead()` still uses `with_warmup_millis(1000)` (`src/bench_run.rs:203`). Only `overhead_x`, `BusyWork::WARMUP_MILLIS` and `tcommon::WARMUP_MILLIS` changed. Decide whether to align it. The rationale is in `reference/archive/Warm_up_considerations-20261012.md`.
-3. **Stale references to renamed docs:** these still use the old, unsuffixed names:
-   - `src/bench_out.rs:89,101,150,156`, `src/test_support/mean_check_calibration.rs:10`, `examples/mean_and_median_estimates.rs:145`, `examples/q_resolution_analysis.rs:5`;
-   - `.claude/skills/whitepaper/SKILL.md:108`;
-   - cross-links among the `reference/*.md` files themselves.
-
-   They have not been updated yet.
+3. **References to renamed docs:** these were updated to the datestamped names on 2026-12-04, in `src/`, `examples/`, `reference/` and `reference/archive/`. References that pointed into `analysis/` now point to the tracked copies in `reference/`. What remains:
+   - `reference/Mean_check_threshold_calibration-20260723.md` links to `analysis/Mean_check_threshold_calibration_data.txt`, and `reference/Histogram_vs_Vec_sample_storage-20260722.md` links to `analysis/bench_run_overhead.txt`. Neither file is tracked in git, so these links work only on your machine.
+   - `.claude/skills/whitepaper/SKILL.md:108` mentions `Assessment_Improved_Estimators.md` as an example of how to cite a document. It is not a link and was left unchanged.
+   - Three over-long `println!` lines (336, 337 and 350) in `src/test_support/mean_check_calibration.rs` are not rustfmt-clean. This predates the link updates and was left as is.
 4. **`BusyWork` accuracy:** CPU level shifts of about 25.2 ↔ 28.8 ns per unit cause occasional 5%-tolerance failures in `busy_work_sha::validate_latency`. A diagnostic run under the `performance` governor was proposed and not done. The governor must be set on the host, for example with `sudo cpupower frequency-set -g performance`. `validate_proportionality` at n = 3600 uses only 50 samples, and raising it to 200 was suggested.
 5. **`TODOs.md`:** the open list is in `_todo/TODOs.md`, which is untracked (last edited 2026-10-16). Items at the top:
    - review the validation tests;

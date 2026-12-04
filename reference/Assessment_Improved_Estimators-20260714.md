@@ -1,6 +1,6 @@
 # Assessment: Five Improved Estimators of a Lognormal Mean
 
-This is a companion to `Assessment_Criterion_vs_median_of_means.md` (report #1), which compared
+This is a companion to `Assessment_Criterion_vs_median_of_means-20260714.md` (report #1), which compared
 three estimators of the mean of $P \sim \mathrm{Lognormal}(\mu, \sigma^2)$: **A** (OLS slope on a
 geometric design), **B** (OLS slope on an arithmetic design — the Criterion.rs-style estimator),
 and **C** (median-of-means). Report #1's recommendation §4.5 sketched five improvements; this
@@ -575,7 +575,7 @@ qualify the recommendations:
    not just from the skew-bias trade-off; C is the limiting choice for genuinely adversarial
    conditions.
 3. **Contamination is now tested separately.** The companion study
-   `Assessment_Contamination_Robustness.md` (report #3) re-runs P, D, C, H with an explicit
+   `Assessment_Contamination_Robustness-20260717.md` (report #3) re-runs P, D, C, H with an explicit
    contamination model ($\varepsilon$-fraction of draws inflated $\times 10$, point and burst
    patterns). It confirms both caveats above empirically — D is the *most* contamination-fragile
    estimator tested, and H's ranking versus C reverses precisely at its breakdown fraction — and

@@ -5,13 +5,13 @@
 This note reconciles the recommendations about **robust estimators of the mean** of a lognormal
 latency distribution in two independently developed documents:
 
-- [`Assessment_Contamination_Robustness.md`](Assessment_Contamination_Robustness.md) (hereafter
+- [`Assessment_Contamination_Robustness-20260717.md`](Assessment_Contamination_Robustness-20260717.md) (hereafter
   **R3**, report #3 of the Assessment chain #1–#3) — tests estimators **P** (pooled mean),
   **D** (WLS slope on the geometric design), **C** (median of batch means), and **H** (trimmed
   mean of batch means) under an explicit draw-level contamination model: each contaminated draw
   inflated ×10, in *point* (diffuse) or *burst* (localized) patterns, at fractions
   $\varepsilon \in \{1\%, 5\%, 20\%\}$.
-- [`Fable-edited-Optimum_estimators_of_mean_and_median.md`](Fable-edited-Optimum_estimators_of_mean_and_median.md)
+- [`Fable-edited-Optimum_estimators_of_mean_and_median-20261002.md`](Fable-edited-Optimum_estimators_of_mean_and_median-20261002.md)
   (hereafter **FABLE**) — fixed batch size $k = k_{\min}$ set by timing overhead, estimators
   $\bar{Y}$ (grand mean), **LS** (log-space mean $\exp(M + \tilde\sigma_Y^2/2)$), trimmed
   mean / Huber-M, and LN-MLE, with a *group-level* contamination model (10% of group means ×10).
@@ -221,7 +221,7 @@ log-scale spread per FABLE §1.5):
 
 ## 5. Edits made to the two documents
 
-**To `Fable-edited-Optimum_estimators_of_mean_and_median.md`** (mean sections only; median
+**To `Fable-edited-Optimum_estimators_of_mean_and_median-20261002.md`** (mean sections only; median
 sections untouched):
 
 1. §4.1 (Robustness paragraph): added the concentrated-contamination scope caveat and the
@@ -238,7 +238,7 @@ sections untouched):
    R3 rec 5's order-free fallback ladder for pipelines that cannot keep the sequence.
 6. References: added R3 (and this note) as cross-references.
 
-**To `Assessment_Contamination_Robustness.md`:**
+**To `Assessment_Contamination_Robustness-20260717.md`:**
 
 1. §5 rec 2: added a pointer noting the untested log-space mean
    $\mathrm{median}(\bar Y_j)\, e^{\tilde\sigma_Y^2/2}$ (FABLE §4.1) as a candidate that

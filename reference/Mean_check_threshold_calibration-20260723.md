@@ -53,7 +53,7 @@ Contamination has one **magnitude** and two spatial **patterns**. The contaminat
 **inflation factor `c = 10`** — a *dimensionless* multiplier (`X → 10·X`), **not** a rate: it has no
 time unit. `c = 10` is a moderate order-of-magnitude spike, representative of a scheduler-preemption
 / interrupt-scale delay landing on an otherwise-fast execution, and matches the contamination
-magnitude used in `reference/analysis/Assessment_Contamination_Robustness.md`. The verdict statistic
+magnitude used in `Assessment_Contamination_Robustness-20260717.md`. The verdict statistic
 keys on a *relative* gap, so the exact value of `c` mostly sets how sharply detection turns on with
 `ε`; `c = 10` makes even `ε = 1%` a clearly visible spike without being a pathological outlier.
 (The raw-data file's header records this multiplier as `LAMBDA=10`; it is this `c`, **not** the

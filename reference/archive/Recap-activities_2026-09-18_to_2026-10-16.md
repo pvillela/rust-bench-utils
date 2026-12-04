@@ -28,7 +28,7 @@ Work then paused from 2026-07-24 to 2026-09-18.
 
 - `e3b0bc6` (09-18): updated the license and the `.claude/agents/*` files.
 - `4bdb2b8` (10-01): aligned the devcontainer with `ev-cost-recovery`, without the GUI, and removed the old devcontainer and setup files.
-- `a5d1b4a` (10-02): reorganized `reference/`. `Optimum_estimators_of_mean_and_median.md` became the canonical file and `Fable-edited-…` became a symlink to it. The `Google_*` power-function notes and `Prompt_Statistical_hypothesis_tests.md` moved to `reference/archive/`. `src/lib.md` was updated.
+- `a5d1b4a` (10-02): reorganized `reference/`. `Optimum_estimators_of_mean_and_median-20260717.md` became the canonical file and `Fable-edited-…` became a symlink to it. The `Google_*` power-function notes and `Prompt_Statistical_hypothesis_tests-20260723.md` moved to `reference/archive/`. `src/lib.md` was updated.
 
 ### 2. Clock overhead and batch sizing (2026-10-03 to 2026-10-11)
 

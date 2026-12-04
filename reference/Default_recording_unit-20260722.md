@@ -17,7 +17,7 @@ The two knobs that jointly determine a `BenchOut`'s histogram resolution are ind
 precision the histogram can ever deliver, everywhere in its range. **The recording unit** decides
 *how small a latency has to be, in real time, before it is too small to reach that best-case
 precision.* This document is about the second knob only; the reasoning behind `sigfig = 4` is
-covered in [`Q_n_resolution_and_outlier_analysis.md`](Q_n_resolution_and_outlier_analysis.md).
+covered in [`Q_n_resolution_and_outlier_analysis-20260722.md`](Q_n_resolution_and_outlier_analysis-20260722.md).
 
 ## Givens
 
@@ -50,14 +50,14 @@ covered in [`Q_n_resolution_and_outlier_analysis.md`](Q_n_resolution_and_outlier
   `1e12`.
 - The default `sigfig` is `4` (`src/bench_cfg.rs:35`), which fixes `sub_bucket_count = 32,768` and
   bucket 0's span as `0..32,767` at unit resolution
-  (see [`Q_n_resolution_and_outlier_analysis.md`](Q_n_resolution_and_outlier_analysis.md), "How
+  (see [`Q_n_resolution_and_outlier_analysis-20260722.md`](Q_n_resolution_and_outlier_analysis-20260722.md), "How
   `sigfig` fixes `sub_bucket_count`").
 
 ## How resolution actually depends on the recording unit
 
 For a recorded value with sub-bucket index `m` (with `unit_magnitude = 0`, `m` is just the value
 itself while it's within bucket 0), relative precision is `1/m`
-([`Q_n_resolution_and_outlier_analysis.md`](Q_n_resolution_and_outlier_analysis.md), "What this
+([`Q_n_resolution_and_outlier_analysis-20260722.md`](Q_n_resolution_and_outlier_analysis-20260722.md), "What this
 means for resolution"). Two regimes follow:
 
 - **Bucket 0's lower half** (`m` from 1 to 16,383): `1/m` is unbounded and *improves* as `m`
@@ -122,7 +122,7 @@ over the reference machine (`sub_sec(11)`) is already generous.
 The histogram's `counts` array is `hdrhistogram`'s only large allocation, and its size is
 `(bucket_count + 1) × (sub_bucket_count / 2)` `u64` entries — a function of `sigfig` and `high`
 only, **independent of how many observations are recorded**
-(see [`Histogram_vs_Vec_sample_storage.md`](Histogram_vs_Vec_sample_storage.md) §3.1, which
+(see [`Histogram_vs_Vec_sample_storage-20260722.md`](Histogram_vs_Vec_sample_storage-20260722.md) §3.1, which
 reports ~2.75 MB for the current `NANO` configuration). At `sigfig = 4`
 (`sub_bucket_count = 32,768`) and the initial 10-second `high` used by `BenchOut::new`:
 

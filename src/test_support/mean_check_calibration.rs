@@ -7,7 +7,7 @@
 //! run exactly as in production, then studies the distribution of
 //! `rel_gap = (naive_mean - mean_rob) / mean_rob` on clean and contaminated data.
 //!
-//! Backs `reference/analysis/Mean_check_threshold_calibration.md`; prints raw tables only.
+//! Backs `reference/Mean_check_threshold_calibration-20260723.md`; prints raw tables only.
 //!
 //! Run the synthetic study:
 //! ```text

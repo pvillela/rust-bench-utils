@@ -374,7 +374,7 @@ $\approx \varepsilon(\lambda - 1)\,\mathrm{E}[X]$ (for artifacts of magnitude $\
 and no statistic of the group means — median, $Q_n$, hence this estimator too — can reject it.
 Group-level robustness therefore requires $\varepsilon k \lesssim 1$, working rule
 $k \lesssim 1/(5\varepsilon)$; see §6.2 and the companion study
-[`Assessment_Contamination_Robustness.md`](Assessment_Contamination_Robustness.md) [ref. 17],
+[`Assessment_Contamination_Robustness-20260717.md`](Assessment_Contamination_Robustness-20260717.md) [ref. 17],
 which demonstrates this crossover empirically and provides diagnostics that distinguish
 concentrated from diffuse contamination.
 
@@ -797,7 +797,7 @@ flowchart TD
 protects against contamination *concentrated* relative to the groups; it cannot protect against
 diffuse per-draw contamination once $\varepsilon k \gtrsim 1$ (§4.1 caveat, §6.2). The three
 regimes — clean, bursty/concentrated, diffuse — are distinguishable from the data at $O(g)$ cost
-using the diagnostic suite of [`Assessment_Contamination_Robustness.md`](Assessment_Contamination_Robustness.md)
+using the diagnostic suite of [`Assessment_Contamination_Robustness-20260717.md`](Assessment_Contamination_Robustness-20260717.md)
 [ref. 17, rec 5]: the $\bar{Y}$-vs-primary gap of the flow above is its indicator (a); add the
 robust-z outlier count (b), the longest-run statistic (c), and the aggregation-scale variance
 ratio (d) — (c) and (d) need the group means *in temporal order* (§3.4) — and, to detect the
@@ -1303,9 +1303,9 @@ Gaussian efficiency (82% vs. 58%).
 
 16. Mean squared error. Wikipedia: [Mean squared error](https://en.wikipedia.org/wiki/Mean_squared_error).
 
-17. Companion study: [`Assessment_Contamination_Robustness.md`](Assessment_Contamination_Robustness.md)
+17. Companion study: [`Assessment_Contamination_Robustness-20260717.md`](Assessment_Contamination_Robustness-20260717.md)
     (report #3 of the Assessment chain) — estimator robustness under an explicit draw-level
     contamination model (point/diffuse and burst patterns), including the
     $\varepsilon k \lesssim 1$ crossover for group-robust estimators and the rec-5 diagnostic
     suite. Reconciliation of its recommendations with this report:
-    [`Reconciliation_notes_Contamination_vs_Fable_mean_estimators.md`](Reconciliation_notes_Contamination_vs_Fable_mean_estimators.md).
+    [`Reconciliation_notes_Contamination_vs_Optimum_mean_estimators-20260717.md`](Reconciliation_notes_Contamination_vs_Optimum_mean_estimators-20260717.md).
