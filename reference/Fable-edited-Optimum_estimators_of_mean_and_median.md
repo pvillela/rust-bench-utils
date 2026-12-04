@@ -1,1 +1,0 @@
-/home/pvillela/DEV/Rust/bench-utils/reference/Optimum_estimators_of_mean_and_median.md
